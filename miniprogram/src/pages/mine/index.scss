@@ -181,6 +181,7 @@
 .gp-bm-section__export {
   min-height: 64px;
   padding: 0 22px;
+  margin: 0;
   border-radius: 999px;
   background-color: #ffffff;
   border: 1px solid #d5d1c5;
@@ -205,19 +206,6 @@
   margin-bottom: 24px;
 }
 
-.gp-rss-card__head {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.gp-rss-card__kicker {
-  font-size: 20px;
-  font-weight: 700;
-  color: #0b7a43;
-  letter-spacing: 0.8px;
-}
-
 .gp-rss-card__title {
   font-size: 30px;
   font-weight: 800;
@@ -227,42 +215,59 @@
 .gp-rss-card__desc {
   display: block;
   margin-top: 12px;
-  font-size: 24px;
+  font-size: max(14PX, 0.7rem);
   color: #5a626a;
   line-height: 1.55;
 }
 
-.gp-rss-card__actions {
-  margin-top: 20px;
+.gp-feed-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
-}
-
-.gp-rss-btn {
-  min-height: 78px;
-  padding: 0 26px;
-  border-radius: 999px;
-  background-color: #f7f6f2;
-  border: 1px solid #d5d1c5;
-  color: #14171a;
-  font-size: 24px;
-  font-weight: 600;
-  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  transition: transform 150ms ease-out, background-color 150ms ease-out;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--gp-border);
 }
 
-.gp-rss-btn--primary {
-  background-color: #14171a;
-  border-color: #14171a;
-  color: #ffffff;
+.gp-feed-row__label {
+  display: grid;
+  font-size: max(15PX, 0.75rem);
+  font-weight: 700;
 }
 
-.gp-rss-btn--active,
-.gp-rss-btn:active {
-  transform: scale(0.97);
+.gp-feed-row__file {
+  color: var(--gp-text-secondary);
+  font-size: max(12PX, 0.6rem);
+  font-weight: 400;
+}
+
+.gp-feed-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.gp-bm-section__storage {
+  display: block;
+  margin-bottom: 0.6rem;
+  color: var(--gp-text-secondary);
+  font-size: max(14PX, 0.7rem);
+}
+
+html .gp-bm-section__export,
+html .gp-compliance-btn {
+  width: auto;
+  min-height: 44PX;
+}
+
+@media (min-width: 900px) {
+  html .gp-bm-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
 }
 
 /* Compliance Card */
@@ -298,12 +303,14 @@
   padding-top: 18px;
   border-top: 1px solid #f1efe8;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
 }
 
 .gp-compliance-btn {
   flex: 1;
+  margin: 0;
   min-height: 76px;
   border-radius: 999px;
   background-color: #f7f6f2;
@@ -314,6 +321,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+html .gp-compliance-btn {
+  flex: 0 1 auto;
+  padding: 0 0.65rem;
 }
 
 .gp-feedback-btn {

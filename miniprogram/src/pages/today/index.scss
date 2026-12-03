@@ -340,3 +340,40 @@
   color: #9ba3ab;
   line-height: 1.5;
 }
+.gp-web-edition {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--gp-border);
+  color: var(--gp-text-secondary);
+  font-size: max(14PX, 0.7rem);
+}
+
+@media (min-width: 900px) {
+  html .gp-repo-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  html .gp-list-end {
+    grid-column: 1 / -1;
+  }
+}
+html .gp-period-switch__item,
+html .gp-date-chip,
+html .gp-cat-chip {
+  min-height: 44PX;
+}
+
+.gp-period-switch__item,
+.gp-date-chip,
+.gp-cat-chip {
+  width: auto;
+  margin: 0;
+  line-height: 1.3;
+}

@@ -104,6 +104,7 @@
 
 .gp-metrics-grid__cell {
   flex: 1;
+  min-width: 0;
   background-color: #f7f6f2;
   border-radius: 18px;
   padding: 18px 12px;
@@ -280,34 +281,12 @@
   gap: 16px;
 }
 
-.gp-source-card__url-col {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-
-.gp-source-card__url-title {
-  font-size: 21px;
-  color: #767f88;
-}
-
 .gp-source-card__url {
+  min-width: 0;
   font-size: 24px;
   font-weight: 600;
   color: #14171a;
   overflow-wrap: anywhere;
-}
-
-.gp-source-card__copy-tag {
-  font-size: 23px;
-  font-weight: 700;
-  color: #0b7a43;
-  background-color: #e8f7ef;
-  padding: 10px 20px;
-  border-radius: 999px;
-  flex-shrink: 0;
 }
 
 .gp-source-card__updated {
@@ -334,21 +313,46 @@
   gap: 16px;
 }
 
-/* #ifdef h5 */
-@media (min-width: 431px) {
-  .gp-detail-bar {
-    max-width: 430px;
+@media (min-width: 760px) {
+  html .gp-detail__body {
+    max-width: 36rem;
+    margin-inline: auto;
+  }
+
+  html .gp-detail-bar {
+    max-width: var(--gp-web-width);
     left: 50%;
     right: auto;
     width: 100%;
     transform: translateX(-50%);
   }
 }
-/* #endif */
+
+html .gp-detail-bar {
+  box-sizing: border-box;
+  justify-content: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+html .gp-detail-bar__open {
+  flex: 1 1 auto;
+  max-width: 10rem;
+}
+
+html .gp-detail-bar__icon-btn {
+  width: auto;
+  min-height: 44PX;
+}
+
+html .gp-detail__share {
+  margin-top: 0.6rem;
+}
 
 .gp-detail-bar__icon-btn {
   min-height: 88px;
   padding: 0 24px;
+  margin: 0;
   border-radius: 999px;
   background-color: #f7f6f2;
   border: 1px solid #e8e6df;
@@ -408,6 +412,7 @@
 
 .gp-detail-bar__primary {
   flex: 1;
+  margin: 0;
   min-height: 88px;
   border-radius: 999px;
   background-color: #0f9d58;

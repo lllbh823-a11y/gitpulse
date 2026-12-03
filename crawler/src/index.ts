@@ -39,7 +39,7 @@ import type {
   SnapshotPayload,
   TrendingPeriod,
 } from './types.js';
-import { getBeijingDateString, parsePositiveIntEnv } from './utils.js';
+import { getBeijingDateString, isIssueDate, parsePositiveIntEnv } from './utils.js';
 
 export interface CliOptions {
   dryRun: boolean;
@@ -77,7 +77,8 @@ Usage:
   pnpm dry-run [--out <path>]
 
 Options:
-  --dry-run             Skip CloudBase push and export SnapshotPayload JSON locally
+  --dry-run             Export SnapshotPayload JSON without CloudBase (default)
+  --enable-cloudbase    Explicitly enable CloudBase ingest
   --out <path>          Write merged SnapshotPayload JSON to <path> (default: ./output/snapshot.json in --dry-run)
   --date <YYYY-MM-DD>   Override Beijing issue date (default: today in Asia/Shanghai)
   --periods <list>      Comma-separated periods: daily,weekly (default: daily,weekly)
@@ -116,6 +117,7 @@ export function parseCliArgs(
     args: argv,
     options: {
       'dry-run': { type: 'boolean', default: false },
+      'enable-cloudbase': { type: 'boolean', default: false },
       out: { type: 'string' },
       date: { type: 'string' },
       periods: { type: 'string' },
@@ -129,11 +131,14 @@ export function parseCliArgs(
   });
 
   const date = values.date?.trim() || getBeijingDateString();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    throw new Error(`Invalid --date "${date}". Expected YYYY-MM-DD.`);
+  if (!isIssueDate(date)) {
+    throw new Error(`Invalid --date "${date}". Expected a calendar date in YYYY-MM-DD.`);
   }
 
-  const dryRun = Boolean(values['dry-run']);
+  if (values['dry-run'] && values['enable-cloudbase']) {
+    throw new Error('Use either --dry-run or --enable-cloudbase.');
+  }
+  const dryRun = !values['enable-cloudbase'];
   const outPath = values.out?.trim() || (dryRun ? 'output/snapshot.json' : undefined);
 
   return {
@@ -354,7 +359,7 @@ export async function runPipeline(
       const ingestSecret = env.INGEST_SECRET;
       if (!ingestUrl || !ingestSecret) {
         throw new Error(
-          'CLOUDBASE_INGEST_URL and INGEST_SECRET must be set unless running with --dry-run',
+          '--enable-cloudbase requires CLOUDBASE_INGEST_URL and INGEST_SECRET',
         );
       }
 

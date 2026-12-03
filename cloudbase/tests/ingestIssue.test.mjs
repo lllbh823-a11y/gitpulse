@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
+process.env.WEAPP_SERVICE_ENABLED = 'true';
+
 const require = createRequire(import.meta.url);
 const { createMockWxSdk, loadCloudFunction, makeSampleRepo } = require('./helpers/mockWxSdk');
 

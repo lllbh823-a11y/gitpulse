@@ -34,8 +34,34 @@ button::after {
   font-variant-numeric: tabular-nums;
 }
 
-/* Desktop H5 framing: keep crisp mobile editorial column on wide screens */
-/* #ifdef h5 */
+html {
+  --gp-web-width: 46rem;
+}
+
+.taro-tabbar__tabbar .weui-tabbar__icon {
+  display: none;
+}
+
+.taro-tabbar__tabbar .weui-tabbar__item {
+  min-height: 48PX;
+  padding: 0 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.taro-tabbar__tabbar .weui-tabbar__item .weui-tabbar__label {
+  color: var(--gp-text-secondary) !important;
+  font-size: max(14PX, 0.68rem);
+  font-weight: 650;
+}
+
+.taro-tabbar__tabbar .weui-bar__item_on .weui-tabbar__label {
+  color: var(--gp-accent-dark) !important;
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+}
+
 taro-scroll-view-core {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -47,17 +73,13 @@ taro-scroll-view-core::-webkit-scrollbar {
   height: 0;
 }
 
-@media (min-width: 431px) {
-  html {
-    font-size: 22.8px !important;
-  }
-
+@media (min-width: 760px) {
   body {
     background-color: #ebe8df;
   }
 
   #app {
-    max-width: 430px;
+    max-width: var(--gp-web-width);
     min-height: 100vh;
     margin: 0 auto;
     background-color: #f7f6f2;
@@ -67,7 +89,7 @@ taro-scroll-view-core::-webkit-scrollbar {
   }
 
   .taro-tabbar__tabbar {
-    max-width: 430px;
+    max-width: var(--gp-web-width);
     left: 50% !important;
     transform: translateX(-50%);
     border-top: 1px solid #e8e6df;
@@ -77,9 +99,52 @@ taro-scroll-view-core::-webkit-scrollbar {
 }
 
 button:focus-visible,
+a:focus-visible,
 [role="button"]:focus-visible,
 input:focus-visible {
   outline: 2px solid #0b7a43;
   outline-offset: 2px;
 }
-/* #endif */
+
+html .gp-web-action {
+  box-sizing: border-box;
+  min-height: 44PX;
+  padding: 0 0.65rem;
+  margin: 0;
+  border: 1px solid var(--gp-border-strong);
+  border-radius: var(--gp-radius-sm);
+  background: var(--gp-bg-surface);
+  color: var(--gp-text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  font-size: max(14PX, 0.68rem);
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+html .gp-web-action--quiet {
+  color: var(--gp-accent-dark);
+  background: var(--gp-bg-elevated);
+}
+
+html .gp-web-action--primary {
+  background: var(--gp-accent-dark);
+  border-color: var(--gp-accent-dark);
+  color: #fff;
+}
+
+html .gp-web-action:active {
+  filter: brightness(0.9);
+}
+
+@media (hover: hover) {
+  html .gp-web-action:hover {
+    border-color: var(--gp-accent-dark);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+}

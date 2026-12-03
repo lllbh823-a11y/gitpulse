@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Text, View } from '@tarojs/components';
 import Taro, { useRouter, useShareAppMessage } from '@tarojs/taro';
 import NavBar from '@/components/NavBar';
+import WeappPaused from '@/components/WeappPaused';
 import SkeletonCard from '@/components/SkeletonCard';
 import StateView from '@/components/StateView';
-import { getRepoById, toggleBookmark } from '@/services/api';
+import { getRepoById, isWeappServicePaused, toggleBookmark } from '@/services/api';
 import type { RepoItem } from '@/types/gitpulse';
 import {
   copyTextWithToast,
@@ -14,16 +15,24 @@ import {
   getCategoryLabel,
   isH5Env,
 } from '@/utils/format';
+import { getGitHubRepoUrl } from '@/utils/webLinks';
 import './index.scss';
 
 export default function DetailPage() {
+  return isWeappServicePaused() ? <WeappPaused /> : <DetailContent />;
+}
+
+function DetailContent() {
   const router = useRouter();
-  const repoId = decodeURIComponent(router.params?.id || '');
+  const repoId = router.params?.id || '';
+  const isWeb = isH5Env();
 
   const [repo, setRepo] = useState<RepoItem | null>(null);
   const [bookmarked, setBookmarked] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [saving, setSaving] = useState(false);
+  const githubUrl = repo && isWeb ? getGitHubRepoUrl(repo.url) : undefined;
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -51,9 +60,8 @@ export default function DetailPage() {
   }));
 
   const handleToggleBookmark = async () => {
-    if (!repo) return;
-    const prev = bookmarked;
-    setBookmarked(!prev);
+    if (!repo || saving) return;
+    setSaving(true);
     try {
       const res = await toggleBookmark(repo._id);
       setBookmarked(res.bookmarked);
@@ -63,8 +71,9 @@ export default function DetailPage() {
         duration: 1400,
       });
     } catch {
-      setBookmarked(prev);
       Taro.showToast({ title: '收藏操作失败', icon: 'none' });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -121,10 +130,10 @@ export default function DetailPage() {
                     className='gp-detail-hero__lang-dot'
                     style={{ backgroundColor: repo.languageColor || '#767F88' }}
                   />
-                  <Text>{repo.language}</Text>
+                  <Text>{repo.language === 'Unknown' || !repo.language ? '语言未标注' : repo.language}</Text>
                 </View>
                 <View className='gp-detail-hero__license gp-tabular'>
-                  <Text>{repo.license || 'MIT'}</Text>
+                  <Text>{repo.license === 'Unknown' || !repo.license ? '许可未标注' : repo.license}</Text>
                 </View>
               </View>
 
@@ -150,7 +159,7 @@ export default function DetailPage() {
                   <Text className='gp-metrics-grid__val gp-metrics-grid__val--accent gp-tabular'>
                     +{formatCount(repo.starsToday)}
                   </Text>
-                  <Text className='gp-metrics-grid__label'>本期新增 ★</Text>
+                  <Text className='gp-metrics-grid__label'>最近上榜新增 ★</Text>
                 </View>
                 <View className='gp-metrics-grid__cell'>
                   <Text className='gp-metrics-grid__val gp-tabular'>
@@ -211,55 +220,62 @@ export default function DetailPage() {
 
             {/* Section 04: Original Description & Link Card */}
             <View className='gp-source-card'>
-              <Text className='gp-source-card__label'>GitHub 原始英文简介</Text>
-              <Text className='gp-source-card__desc'>{repo.description}</Text>
+              <Text className='gp-source-card__label'>GitHub 原始简介</Text>
+              <Text className='gp-source-card__desc'>{repo.description || '仓库暂无简介。'}</Text>
 
-              <View className='gp-source-card__url-box' onClick={handleCopyUrl}>
-                <View className='gp-source-card__url-col'>
-                  <Text className='gp-source-card__url-title'>仓库地址（点击直接复制）</Text>
-                  <Text className='gp-source-card__url gp-tabular'>{repo.url}</Text>
-                </View>
-                <Text className='gp-source-card__copy-tag'>复制</Text>
+              <View className='gp-source-card__url-box'>
+                <Text className='gp-source-card__url gp-tabular' userSelect>{repo.url}</Text>
               </View>
 
               <Text className='gp-source-card__updated'>
                 最近上榜收录日期：{formatDateChinese(repo.latestDate)}
               </Text>
+              {isWeb && (
+                <button className='gp-web-action gp-detail__share' type='button' onClick={handleH5Share}>
+                  复制分享文案
+                </button>
+              )}
             </View>
           </View>
         )}
       </View>
 
       {/* Fixed Safe-Area Bottom Bar */}
-      {repo && (
+      {repo && !loading && !errorMsg && (
         <View className='gp-detail-bar'>
-          <View
+          <Button
             className={`gp-detail-bar__icon-btn ${bookmarked ? 'gp-detail-bar__icon-btn--saved' : ''}`}
             hoverClass='gp-detail-bar__icon-btn--active'
-            role='button'
+            disabled={saving}
+            aria-pressed={bookmarked}
             aria-label={bookmarked ? '取消收藏' : '加入收藏'}
             onClick={handleToggleBookmark}
           >
             <Text className='gp-detail-bar__icon'>{bookmarked ? '★' : '☆'}</Text>
             <Text className='gp-detail-bar__btn-label'>{bookmarked ? '已收藏' : '收藏'}</Text>
-          </View>
-
-          <Button
-            className='gp-detail-bar__share-btn'
-            openType='share'
-            onClick={handleH5Share}
-          >
-            分享好友
           </Button>
 
-          <View
-            className='gp-detail-bar__primary'
-            hoverClass='gp-detail-bar__primary--active'
-            role='button'
-            onClick={handleCopyUrl}
-          >
-            <Text className='gp-detail-bar__primary-text'>一键复制 GitHub 链接</Text>
-          </View>
+          {isWeb ? (
+            <>
+              <button className='gp-web-action gp-detail-bar__copy' type='button' onClick={handleCopyUrl}>
+                复制链接
+              </button>
+              {githubUrl && (
+                <a className='gp-web-action gp-web-action--primary gp-detail-bar__open' href={githubUrl}
+                  target='_blank' rel='noopener noreferrer'
+                >
+                  打开 GitHub ↗
+                </a>
+              )}
+            </>
+          ) : (
+            <>
+              <Button className='gp-detail-bar__share-btn' openType='share'>分享好友</Button>
+              <Button className='gp-detail-bar__primary' hoverClass='gp-detail-bar__primary--active' onClick={handleCopyUrl}>
+                <Text className='gp-detail-bar__primary-text'>复制 GitHub 链接</Text>
+              </Button>
+            </>
+          )}
         </View>
       )}
     </View>

@@ -5,6 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseCliArgs, runPipeline } from '../src/index.js';
 import { validateSnapshotPayload } from '../src/snapshotWriter.js';
 
+it('defaults to local snapshots and requires explicit CloudBase opt-in', () => {
+  const env = { CLOUDBASE_INGEST_URL: 'https://example.test/ingestIssue', INGEST_SECRET: 'configured' };
+  expect(parseCliArgs([], env)).toMatchObject({ dryRun: true, outPath: 'output/snapshot.json' });
+  expect(parseCliArgs(['--enable-cloudbase'], env).dryRun).toBe(false);
+  expect(() => parseCliArgs(['--enable-cloudbase', '--dry-run'], env)).toThrow(/either/);
+  expect(() => parseCliArgs(['--date', '2026-02-29'], env)).toThrow(/calendar date/);
+});
+
 const MOCK_HTML = `
 <article class="Box-row">
   <h2><a href="/vercel/ai">vercel / ai</a></h2>

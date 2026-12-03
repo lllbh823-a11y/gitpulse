@@ -6,8 +6,7 @@ on:
       - main
     paths:
       - 'miniprogram/**'
-      - 'crawler/src/feedGenerator.ts'
-      - 'crawler/src/generateFeeds.ts'
+      - 'crawler/**'
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
@@ -29,6 +28,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Restore recent issues
+        uses: actions/cache/restore@v4
+        with:
+          path: miniprogram/src/data/snapshot.json
+          key: gitpulse-snapshot-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gitpulse-snapshot-v1-
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4

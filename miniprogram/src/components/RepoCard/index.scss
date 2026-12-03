@@ -208,6 +208,8 @@
   min-height: 68px;
   min-width: 112px;
   padding: 0 20px;
+  margin: 0;
+  line-height: 1.25;
   border-radius: 999px;
   border: 1px solid #e8e6df;
   background-color: #fcfbf8;
@@ -217,6 +219,58 @@
   gap: 6px;
   flex-shrink: 0;
   transition: transform 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+}
+
+html .gp-card__bookmark {
+  width: auto;
+  min-height: 44PX;
+  margin-inline-start: auto;
+}
+
+.gp-card__detail-link {
+  align-items: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gp-card__detail-link:hover .gp-card__name {
+  color: var(--gp-accent-dark);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.gp-card__web-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+html .gp-card__footer {
+  flex-wrap: wrap;
+}
+
+html .gp-card__meta {
+  flex-basis: 100%;
+  order: -1;
+}
+
+@media (min-width: 900px) {
+  html .gp-card {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
+  }
+
+  html .gp-card__footer {
+    margin-top: auto;
+  }
+
+  html .gp-card__tags {
+    padding-bottom: 16px;
+  }
 }
 
 .gp-card__bookmark--saved {

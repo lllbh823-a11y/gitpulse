@@ -2,10 +2,6 @@
 
 const cloud = require('wx-server-sdk');
 
-cloud.init({
-  env: cloud.DYNAMIC_CURRENT_ENV,
-});
-
 const VALID_PERIODS = new Set(['daily', 'weekly']);
 const VALID_CATEGORIES = new Set([
   'all',
@@ -115,6 +111,11 @@ async function fetchSubscriptionState(db, openid) {
 }
 
 exports.main = async (event = {}) => {
+  if (process.env.WEAPP_SERVICE_ENABLED !== 'true') {
+    return { code: 503, message: '微信小程序端服务暂未开放' };
+  }
+  cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+
   const period = event.period === undefined ? 'daily' : event.period;
   const category = event.category === undefined ? 'all' : event.category;
   const date = event.date === undefined || event.date === '' ? undefined : event.date;

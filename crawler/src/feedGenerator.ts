@@ -1,4 +1,4 @@
-import type { DailyIssue, RepoCategoryId, RepoItem, SnapshotPayload } from './types.js';
+import { CATEGORY_LABELS, type DailyIssue, type RepoItem, type SnapshotPayload } from './types.js';
 
 export interface FeedGeneratorOptions {
   /** Base public URL of the web app, e.g. "https://user.github.io/gitpulse" */
@@ -20,7 +20,6 @@ export interface JsonFeedItem {
   content_html: string;
   date_published: string;
   date_modified: string;
-  authors: Array<{ name: string; url: string }>;
   tags: string[];
 }
 
@@ -31,25 +30,22 @@ export interface JsonFeedDocument {
   feed_url: string;
   description: string;
   language: string;
+  authors: Array<{ name: string; url: string }>;
   items: JsonFeedItem[];
 }
 
-const CATEGORY_LABELS: Record<RepoCategoryId, string> = {
-  'ai-agent': 'AI & Agent',
-  frontend: '前端与 UI',
-  'dev-tools': '效率工具',
-  'backend-infra': '后端与架构',
-  'open-models': '开源模型',
-  other: '其他精选',
-};
-
 function normalizeSiteUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim().replace(/\/+$/, '');
-  return trimmed || 'https://gitpulse.dev';
+  const url = new URL(rawUrl.trim());
+  if (!['https:', 'http:'].includes(url.protocol) || url.search || url.hash ||
+      url.username || url.password) {
+    throw new Error('siteUrl must be an HTTP(S) site base URL without credentials, query or fragment');
+  }
+  return url.href.replace(/\/+$/, '');
 }
 
 function escapeXml(value: string): string {
   return value
+    .replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -81,6 +77,7 @@ interface CollectedEntry {
   issue: DailyIssue;
   repo: RepoItem;
   rank: number;
+  issueStars?: number;
 }
 
 function collectRecentEntries(snapshot: SnapshotPayload, maxItems: number): CollectedEntry[] {
@@ -103,7 +100,10 @@ function collectRecentEntries(snapshot: SnapshotPayload, maxItems: number): Coll
       const repo = snapshot.repos[repoId];
       if (!repo) continue;
       seenRepoIds.add(repoId);
-      entries.push({ issue, repo, rank: i + 1 });
+      const legacyStars = repo.latestDate === issue.date && (
+        issue.period === 'daily' || !snapshot.issues[`${issue.date}_daily`]?.repoIds.includes(repoId)
+      ) ? repo.starsToday : undefined;
+      entries.push({ issue, repo, rank: i + 1, issueStars: issue.starsByRepo?.[repoId] ?? legacyStars });
       if (entries.length >= maxItems) {
         return entries;
       }
@@ -113,16 +113,23 @@ function collectRecentEntries(snapshot: SnapshotPayload, maxItems: number): Coll
   return entries;
 }
 
+function buildItemTitle({ issue, repo, issueStars }: CollectedEntry): string {
+  const growth = issueStars === undefined ? '' : ` · +${formatStarCount(issueStars)}★`;
+  return `[第${issue.issueNo}期${growth}] ${repo.fullName} — ${repo.ai.tagline}`;
+}
+
 function buildItemHtml(entry: CollectedEntry, detailUrl: string): string {
-  const { issue, repo, rank } = entry;
+  const { issue, repo, rank, issueStars } = entry;
   const catLabel = CATEGORY_LABELS[repo.category] ?? '其他精选';
   const highlightsHtml = repo.ai.highlights
     .map((h) => `<li>${escapeXml(h)}</li>`)
     .join('');
+  const growth = issueStars === undefined ? '' : `（本期 +${formatStarCount(issueStars)}）`;
 
   return [
     `<p><strong>${escapeXml(repo.ai.tagline)}</strong></p>`,
-    `<p>第 ${issue.issueNo} 期（${escapeXml(issue.date)}）#${rank} · 分类：${escapeXml(catLabel)} · 语言：${escapeXml(repo.language)} · 总 Stars：${repo.stars.toLocaleString('en-US')}（本期 +${formatStarCount(repo.starsToday)}）</p>`,
+    `<p>${issue.period === 'daily' ? '日榜' : '周榜'}第 ${issue.issueNo} 期（${escapeXml(issue.date)}）#${rank} · ${escapeXml(catLabel)} · ${escapeXml(repo.language)} · 总 Stars：${repo.stars.toLocaleString('en-US')}${growth}</p>`,
+    `<p>${repo.ai.aiStatus === 'ok' ? 'AI 辅助生成' : '根据仓库公开信息自动整理'}</p>`,
     `<h3>为什么近期爆火</h3>`,
     `<p>${escapeXml(repo.ai.whyHot)}</p>`,
     `<h3>三大核心亮点</h3>`,
@@ -142,7 +149,7 @@ export function generateRssXml(
   const description =
     options.description?.trim() ||
     '每天 3 分钟看懂 GitHub 最值得关注的开源突破：每日热门项目与 AI 中文深度速览。';
-  const maxItems = Math.max(1, options.maxItems ?? 30);
+  const maxItems = Math.max(1, Math.floor(options.maxItems ?? 30) || 30);
   const entries = collectRecentEntries(snapshot, maxItems);
   const lastBuildDate = toRfc2822(snapshot.generatedAt);
 
@@ -150,7 +157,7 @@ export function generateRssXml(
     .map((entry) => {
       const { issue, repo } = entry;
       const detailUrl = `${baseUrl}/#/pages/detail/index?id=${encodeURIComponent(repo._id)}`;
-      const itemTitle = `[第${issue.issueNo}期 · +${formatStarCount(repo.starsToday)}★] ${repo.fullName} — ${repo.ai.tagline}`;
+      const itemTitle = buildItemTitle(entry);
       const html = buildItemHtml(entry, detailUrl);
       const catLabel = CATEGORY_LABELS[repo.category] ?? '其他精选';
       const categoriesXml = [catLabel, ...repo.tags]
@@ -196,7 +203,7 @@ export function generateJsonFeed(
   const description =
     options.description?.trim() ||
     '每天 3 分钟看懂 GitHub 最值得关注的开源突破：每日热门项目与 AI 中文深度速览。';
-  const maxItems = Math.max(1, options.maxItems ?? 30);
+  const maxItems = Math.max(1, Math.floor(options.maxItems ?? 30) || 30);
   const entries = collectRecentEntries(snapshot, maxItems);
 
   const items: JsonFeedItem[] = entries.map((entry) => {
@@ -208,17 +215,11 @@ export function generateJsonFeed(
       id: `gitpulse:${issue.date}:${repo._id}`,
       url: detailUrl,
       external_url: repo.url,
-      title: `[第${issue.issueNo}期 · +${formatStarCount(repo.starsToday)}★] ${repo.fullName} — ${repo.ai.tagline}`,
+      title: buildItemTitle(entry),
       summary: repo.ai.tagline,
       content_html: buildItemHtml(entry, detailUrl),
-      date_published: issue.publishedAt || repo.updatedAt,
-      date_modified: repo.updatedAt,
-      authors: [
-        {
-          name: repo.owner,
-          url: `https://github.com/${repo.owner}`,
-        },
-      ],
+      date_published: new Date(issue.publishedAt).toISOString(),
+      date_modified: new Date(Math.max(Date.parse(issue.publishedAt), Date.parse(repo.updatedAt))).toISOString(),
       tags: Array.from(new Set([catLabel, repo.language, ...repo.tags].filter(Boolean))),
     };
   });
@@ -230,6 +231,7 @@ export function generateJsonFeed(
     feed_url: `${baseUrl}/feed.json`,
     description,
     language: 'zh-CN',
+    authors: [{ name: 'GitPulse', url: `${baseUrl}/` }],
     items,
   };
 }

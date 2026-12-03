@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Input, ScrollView, Text, View } from '@tarojs/components';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Input, ScrollView, Text, View } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import NavBar from '@/components/NavBar';
+import WeappPaused from '@/components/WeappPaused';
 import RepoCard from '@/components/RepoCard';
 import SkeletonCard from '@/components/SkeletonCard';
 import StateView from '@/components/StateView';
 import {
   getAvailableLanguages,
+  getLocalBookmarkIds,
+  isWeappServicePaused,
   searchRepos,
   toggleBookmark,
 } from '@/services/api';
@@ -15,12 +18,17 @@ import {
   type CategoryId,
   type RepoItem,
 } from '@/types/gitpulse';
+import { isH5Env } from '@/utils/format';
 import './index.scss';
 
 const HOT_KEYWORDS = ['Agent', 'Rust', '推理', '浏览器', 'CSS', 'SQL'];
 const PAGE_SIZE = 10;
 
 export default function DiscoverPage() {
+  return isWeappServicePaused() ? <WeappPaused /> : <DiscoverContent />;
+}
+
+function DiscoverContent() {
   const [keyword, setKeyword] = useState<string>('');
   const [submittedKeyword, setSubmittedKeyword] = useState<string>('');
   const [category, setCategory] = useState<CategoryId>('all');
@@ -34,18 +42,20 @@ export default function DiscoverPage() {
 
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
-  const [errorMsg, setErrorMsg] = useState<string>('');
+  const [error, setError] = useState<{ message: string; append: boolean }>();
+  const requestId = useRef(0);
+  const loadingNextPage = useRef(false);
 
-  const languages = getAvailableLanguages();
+  const languages = useMemo(getAvailableLanguages, []);
 
   const runSearch = useCallback(
     async (targetPage: number, append: boolean) => {
-      if (append) {
-        setLoadingMore(true);
-      } else {
-        setLoading(true);
-      }
-      setErrorMsg('');
+      if (append && loadingNextPage.current) return;
+      const request = ++requestId.current;
+      loadingNextPage.current = append;
+      setLoadingMore(append);
+      setLoading(!append);
+      setError(undefined);
 
       try {
         const res = await searchRepos({
@@ -55,16 +65,26 @@ export default function DiscoverPage() {
           page: targetPage,
           pageSize: PAGE_SIZE,
         });
-        setItems((prev) => (append ? [...prev, ...res.items] : res.items));
+        if (request !== requestId.current) return;
+        setItems((prev) => {
+          if (!append) return res.items;
+          const seen = new Set(prev.map((repo) => repo._id));
+          return [...prev, ...res.items.filter((repo) => !seen.has(repo._id))];
+        });
         setTotal(res.total);
         setPage(targetPage);
         setHasMore(res.hasMore);
         setBookmarkedSet(new Set(res.bookmarkedIds));
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : '检索失败，请稍后重试');
+        if (request === requestId.current) {
+          setError({ message: err instanceof Error ? err.message : '检索失败，请稍后重试', append });
+        }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (request === requestId.current) {
+          loadingNextPage.current = false;
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
     [submittedKeyword, category, language],
@@ -75,14 +95,18 @@ export default function DiscoverPage() {
   }, [runSearch]);
 
   useDidShow(() => {
-    if (!loading) {
+    if (isH5Env()) {
+      setBookmarkedSet(new Set(getLocalBookmarkIds()));
+    } else if (!loading && !loadingMore) {
       runSearch(1, false);
     }
   });
 
-  const handleApplyKeyword = (nextKw: string) => {
-    setKeyword(nextKw);
-    setSubmittedKeyword(nextKw.trim());
+  const handleApplyKeyword = (value: string) => {
+    const nextKeyword = value.trim();
+    setKeyword(value);
+    setSubmittedKeyword(nextKeyword);
+    if (nextKeyword === submittedKeyword && !loading) runSearch(1, false);
   };
 
   const handleResetFilters = () => {
@@ -99,23 +123,20 @@ export default function DiscoverPage() {
   };
 
   const handleToggleBookmark = async (repo: RepoItem) => {
-    const prevSaved = bookmarkedSet.has(repo._id);
-    const optimistic = new Set(bookmarkedSet);
-    if (prevSaved) {
-      optimistic.delete(repo._id);
-    } else {
-      optimistic.add(repo._id);
-    }
-    setBookmarkedSet(optimistic);
     try {
       const result = await toggleBookmark(repo._id);
+      setBookmarkedSet((prev) => {
+        const next = new Set(prev);
+        if (result.bookmarked) next.add(repo._id);
+        else next.delete(repo._id);
+        return next;
+      });
       Taro.showToast({
         title: result.bookmarked ? '已加入收藏夹' : '已取消收藏',
         icon: 'none',
         duration: 1400,
       });
     } catch {
-      setBookmarkedSet(bookmarkedSet);
       Taro.showToast({ title: '操作失败，请重试', icon: 'none' });
     }
   };
@@ -132,6 +153,7 @@ export default function DiscoverPage() {
           <Text className='gp-search-box__icon'>⌕</Text>
           <Input
             className='gp-search-box__input'
+            aria-label='搜索开源项目'
             value={keyword}
             placeholder='搜项目名、AI 摘要、标签或技术栈'
             placeholderClass='gp-search-box__placeholder'
@@ -143,43 +165,41 @@ export default function DiscoverPage() {
                 setSubmittedKeyword('');
               }
             }}
-            onConfirm={() => setSubmittedKeyword(keyword.trim())}
+            onConfirm={(e) => handleApplyKeyword(e.detail.value)}
           />
           {keyword.length > 0 && (
-            <View
-              className='gp-search-box__clear'
-              role='button'
+            <Button
+              className='gp-discover-control gp-search-box__clear'
               aria-label='清空搜索词'
               onClick={() => handleApplyKeyword('')}
             >
               <Text>×</Text>
-            </View>
+            </Button>
           )}
-          <View
-            className='gp-search-box__submit'
+          <Button
+            className='gp-discover-control gp-search-box__submit'
             hoverClass='gp-search-box__submit--active'
-            role='button'
-            onClick={() => setSubmittedKeyword(keyword.trim())}
+            onClick={() => handleApplyKeyword(keyword)}
           >
             <Text>搜索</Text>
-          </View>
+          </Button>
         </View>
 
         {/* Hot Queries */}
         <View className='gp-hot-queries'>
-          <Text className='gp-hot-queries__label'>热搜</Text>
+          <Text className='gp-hot-queries__label'>试试</Text>
           <View className='gp-hot-queries__list'>
             {HOT_KEYWORDS.map((word) => {
               const active = submittedKeyword.toLowerCase() === word.toLowerCase();
               return (
-                <View
+                <Button
                   key={word}
-                  className={`gp-hot-tag ${active ? 'gp-hot-tag--active' : ''}`}
-                  role='button'
+                  className={`gp-discover-control gp-hot-tag ${active ? 'gp-hot-tag--active' : ''}`}
+                  aria-pressed={active}
                   onClick={() => handleApplyKeyword(active ? '' : word)}
                 >
                   <Text>{word}</Text>
-                </View>
+                </Button>
               );
             })}
           </View>
@@ -189,14 +209,14 @@ export default function DiscoverPage() {
         <ScrollView scrollX enableFlex showScrollbar={false} className='gp-filter-strip'>
           <View className='gp-filter-strip__inner'>
             {CATEGORIES.map((cat) => (
-              <View
+              <Button
                 key={cat.id}
-                className={`gp-filter-pill ${category === cat.id ? 'gp-filter-pill--active' : ''}`}
-                role='button'
+                className={`gp-discover-control gp-filter-pill ${category === cat.id ? 'gp-filter-pill--active' : ''}`}
+                aria-pressed={category === cat.id}
                 onClick={() => setCategory(cat.id)}
               >
                 <Text>{cat.label}</Text>
-              </View>
+              </Button>
             ))}
           </View>
         </ScrollView>
@@ -204,63 +224,62 @@ export default function DiscoverPage() {
         {/* Language Filter */}
         <ScrollView scrollX enableFlex showScrollbar={false} className='gp-filter-strip gp-filter-strip--lang'>
           <View className='gp-filter-strip__inner'>
-            <View
-              className={`gp-lang-pill ${language === '' ? 'gp-lang-pill--active' : ''}`}
-              role='button'
+            <Button
+              className={`gp-discover-control gp-lang-pill ${language === '' ? 'gp-lang-pill--active' : ''}`}
+              aria-pressed={!language}
               onClick={() => setLanguage('')}
             >
               <Text>全部语言</Text>
-            </View>
+            </Button>
             {languages.map((lang) => (
-              <View
+              <Button
                 key={lang}
-                className={`gp-lang-pill ${language === lang ? 'gp-lang-pill--active' : ''}`}
-                role='button'
+                className={`gp-discover-control gp-lang-pill ${language === lang ? 'gp-lang-pill--active' : ''}`}
+                aria-pressed={language === lang}
                 onClick={() => setLanguage(language === lang ? '' : lang)}
               >
                 <Text>{lang}</Text>
-              </View>
+              </Button>
             ))}
           </View>
         </ScrollView>
 
         {/* Result Header */}
         <View className='gp-discover__meta'>
-          <Text className='gp-discover__count gp-tabular'>
-            {loading ? '正在检索历史收录库…' : `共收录命中 ${total} 个项目`}
+          <Text className='gp-discover__count gp-tabular' aria-live='polite'>
+            {loading ? '正在检索…' : error && !error.append ? '检索失败' : `找到 ${total} 个项目`}
           </Text>
           {hasActiveFilter && (
-            <View
-              className='gp-discover__reset'
-              role='button'
+            <Button
+              className='gp-discover-control gp-discover__reset'
               onClick={handleResetFilters}
             >
               <Text>清空筛选</Text>
-            </View>
+            </Button>
           )}
         </View>
 
         {/* Results */}
         {loading ? (
           <SkeletonCard count={3} />
-        ) : errorMsg ? (
+        ) : error && !error.append ? (
           <StateView
             variant='error'
             title='检索暂时不可用'
-            description={errorMsg}
+            description={error.message}
             actionText='重新检索'
             onAction={() => runSearch(1, false)}
           />
         ) : items.length === 0 ? (
           <StateView
             variant='empty'
-            title='没有找到匹配的开源项目'
-            description='试试更换更短的关键词，或清空分类与语言筛选查看全部收录仓库。'
-            actionText='重置全部筛选'
+            title={hasActiveFilter ? '没有找到匹配的开源项目' : '暂无收录项目'}
+            description={hasActiveFilter ? '试试更短的关键词，或清空分类与语言筛选。' : '新项目发布后会显示在这里。'}
+            actionText={hasActiveFilter ? '清空筛选' : undefined}
             onAction={handleResetFilters}
           />
         ) : (
-          <View>
+          <View className='gp-discover-results'>
             {items.map((repo) => (
               <RepoCard
                 key={repo._id}
@@ -272,19 +291,23 @@ export default function DiscoverPage() {
               />
             ))}
 
-            {hasMore ? (
-              <View
-                className='gp-load-more'
+            {error?.append ? (
+              <StateView
+                variant='error'
+                title='更多项目加载失败'
+                description={error.message}
+                actionText='重试加载更多'
+                onAction={() => runSearch(page + 1, true)}
+              />
+            ) : hasMore ? (
+              <Button
+                className='gp-discover-control gp-load-more'
                 hoverClass='gp-load-more--active'
-                role='button'
-                onClick={() => {
-                  if (!loadingMore) {
-                    runSearch(page + 1, true);
-                  }
-                }}
+                disabled={loadingMore}
+                onClick={() => runSearch(page + 1, true)}
               >
                 <Text>{loadingMore ? '正在加载更多…' : '加载更多收录项目'}</Text>
-              </View>
+              </Button>
             ) : (
               <View className='gp-discover__end'>
                 <Text>— 已显示全部匹配结果 —</Text>

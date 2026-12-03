@@ -34,9 +34,9 @@ test('cloudbaserc.json parses cleanly and declares all 6 functions', () => {
   const names = rc.functions.map((f) => f.name);
   assert.deepEqual(names, EXPECTED_FUNCTIONS);
 
-  const pushFn = rc.functions.find((f) => f.name === 'sendDailyPush');
-  assert.ok(pushFn.triggers && pushFn.triggers.length === 1);
-  assert.equal(pushFn.triggers[0].config, '0 30 8 * * * *');
+  for (const fn of rc.functions) {
+    assert.equal(fn.triggers?.some((trigger) => trigger.type === 'timer') ?? false, false);
+  }
 });
 
 test('database/collections.json declares all 5 collections with ADMINONLY permissions and indexes', () => {
@@ -78,9 +78,7 @@ test('every cloud function directory is self-contained with valid package.json, 
 
     if (fnName === 'sendDailyPush') {
       assert.ok(cfg.permissions.openapi.includes('subscribeMessage.send'));
-      assert.ok(Array.isArray(cfg.triggers) && cfg.triggers.length === 1);
-      assert.equal(cfg.triggers[0].type, 'timer');
-      assert.equal(cfg.triggers[0].config, '0 30 8 * * * *');
+      assert.equal(cfg.triggers?.some((trigger) => trigger.type === 'timer') ?? false, false);
     }
 
     const source = fs.readFileSync(entryPath, 'utf8');

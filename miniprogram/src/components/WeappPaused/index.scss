@@ -1,0 +1,49 @@
+.gp-paused {
+  margin: 0 auto;
+  padding: 0 48px 48px;
+  max-width: 750px;
+}
+
+.gp-paused__brand,
+.gp-paused__title,
+.gp-paused__text,
+.gp-paused__url {
+  display: block;
+  margin-bottom: 20px;
+}
+
+.gp-paused__brand {
+  font-family: var(--gp-font-mono);
+  color: var(--gp-accent-dark);
+  font-weight: 700;
+}
+
+.gp-paused__title {
+  font-size: 44px;
+  font-weight: 760;
+  line-height: 1.25;
+}
+
+.gp-paused__text,
+.gp-paused__url {
+  color: var(--gp-text-secondary);
+}
+
+.gp-paused__url {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+
+.gp-paused__button {
+  margin: 16px 0 0;
+  border-radius: var(--gp-radius-sm);
+  background: var(--gp-text-primary);
+  color: white;
+  font-size: 28px;
+  line-height: 88px;
+}
+
+.gp-paused__button--secondary {
+  background: var(--gp-bg-subtle);
+  color: var(--gp-text-primary);
+}

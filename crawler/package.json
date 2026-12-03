@@ -2,17 +2,17 @@
   "name": "gitpulse-crawler",
   "version": "1.0.0",
   "private": true,
-  "description": "GitHub Trending scraper, metadata enricher, AI Chinese summarizer, and CloudBase ingest pipeline for GitPulse",
+  "description": "GitHub Trending scraper, Chinese digest, and public feed generator for GitPulse",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
-    "start": "tsx src/index.ts",
-    "sync": "tsx src/index.ts",
-    "dry-run": "tsx src/index.ts --dry-run",
-    "generate-feeds": "tsx src/generateFeeds.ts",
+    "start": "tsc -p tsconfig.build.json && node dist/index.js",
+    "sync": "tsc -p tsconfig.build.json && node dist/index.js",
+    "dry-run": "tsc -p tsconfig.build.json && node dist/index.js --dry-run",
+    "generate-feeds": "tsc -p tsconfig.build.json && node dist/generateFeeds.js",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",

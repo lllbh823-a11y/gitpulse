@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Text, View } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import NavBar from '@/components/NavBar';
+import WeappPaused from '@/components/WeappPaused';
 import RepoCard from '@/components/RepoCard';
 import SkeletonCard from '@/components/SkeletonCard';
 import StateView from '@/components/StateView';
@@ -9,6 +10,7 @@ import {
   fetchBookmarks,
   fetchSubscriptionState,
   getRuntimeMode,
+  isWeappServicePaused,
   requestDailyPushReservation,
   toggleBookmark,
   updateSubscriptionPreference,
@@ -20,9 +22,15 @@ import {
   type RepoItem,
 } from '@/types/gitpulse';
 import { copyTextWithToast, getCategoryLabel, isH5Env } from '@/utils/format';
+import { FEEDS, getFeedUrl, PROJECT_ISSUES_URL } from '@/utils/webLinks';
 import './index.scss';
 
 export default function MinePage() {
+  return isWeappServicePaused() ? <WeappPaused /> : <MineContent />;
+}
+
+function MineContent() {
+  const isWeb = isH5Env();
   const [bookmarks, setBookmarks] = useState<RepoItem[]>([]);
   const [subscription, setSubscription] = useState<PushSubscriptionState>({
     remainingCount: 0,
@@ -34,6 +42,7 @@ export default function MinePage() {
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [subscribing, setSubscribing] = useState<boolean>(false);
   const [showPrivacy, setShowPrivacy] = useState<boolean>(false);
+  const removing = useRef(new Set<string>());
 
   const loadMineData = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) {
@@ -42,17 +51,17 @@ export default function MinePage() {
     setErrorMsg('');
     try {
       const [bmRes, subRes] = await Promise.all([
-        fetchBookmarks(1, 50),
-        fetchSubscriptionState(),
+        isWeb ? fetchBookmarks() : fetchBookmarks(1, 50),
+        isWeb ? undefined : fetchSubscriptionState(),
       ]);
       setBookmarks(bmRes.items);
-      setSubscription(subRes);
+      if (subRes) setSubscription(subRes);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '加载个人中心失败');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isWeb]);
 
   useEffect(() => {
     loadMineData();
@@ -105,26 +114,29 @@ export default function MinePage() {
   };
 
   const handleRemoveBookmark = async (repo: RepoItem) => {
-    const prev = bookmarks;
-    setBookmarks((list) => list.filter((item) => item._id !== repo._id));
+    if (removing.current.has(repo._id)) return;
+    removing.current.add(repo._id);
     try {
-      await toggleBookmark(repo._id);
+      const result = await toggleBookmark(repo._id);
+      if (result.bookmarked) return;
+      setBookmarks((list) => list.filter((item) => item._id !== repo._id));
       Taro.showToast({
         title: '已移出收藏夹',
         icon: 'none',
         duration: 1400,
       });
     } catch {
-      setBookmarks(prev);
       Taro.showToast({ title: '移除失败，请重试', icon: 'none' });
+    } finally {
+      removing.current.delete(repo._id);
     }
   };
 
   const handleCopyAllBookmarks = () => {
     if (bookmarks.length === 0) return;
     const text = bookmarks
-      .map((item, idx) => `${idx + 1}. ${item.fullName} — ${item.ai.tagline}\n${item.url}`)
-      .join('\n\n');
+      .map((item) => item.url)
+      .join('\n');
     copyTextWithToast(text, `已复制 ${bookmarks.length} 个收藏链接`);
   };
 
@@ -134,38 +146,43 @@ export default function MinePage() {
     });
   };
 
-  const handleH5Feedback = () => {
-    if (isH5Env()) {
-      Taro.showToast({
-        title: '微信小程序端将直接拉起官方意见反馈面板',
-        icon: 'none',
-        duration: 2000,
-      });
-    }
-  };
-
-  const handleCopyFeedUrl = (fileName: 'rss.xml' | 'feed.json') => {
-    const base =
-      typeof window !== 'undefined' && window.location
-        ? `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '').replace(/\/+$/, '')}`
-        : '';
-    const feedUrl = base ? `${base}/${fileName}` : fileName;
-    copyTextWithToast(
-      feedUrl,
-      fileName === 'rss.xml' ? 'RSS 订阅地址已复制' : 'JSON Feed 地址已复制',
-    );
-  };
-
   return (
     <View className='gp-mine'>
       <NavBar
         title='我的'
-        subtitle={getRuntimeMode() === 'cloudbase' ? '云端已同步' : '本地快照模式'}
+        subtitle={isWeb ? '收藏与订阅' : getRuntimeMode() === 'cloudbase' ? '云端收藏' : '本地预览'}
       />
 
       <View className='gp-mine__body'>
-        {/* Push Subscription Center Card */}
-        <View className='gp-push-card'>
+        {isWeb ? (
+          <View className='gp-rss-card'>
+            <Text className='gp-rss-card__title'>订阅 GitPulse</Text>
+            <Text className='gp-rss-card__desc'>复制订阅地址并添加到支持对应格式的阅读器，接收每日热榜和中文速览。</Text>
+            {FEEDS.map(({ file, label }) => {
+              const url = getFeedUrl(file);
+              return (
+                <View className='gp-feed-row' key={file}>
+                  <View className='gp-feed-row__label'>
+                    <Text>{label}</Text>
+                    <Text className='gp-feed-row__file gp-tabular'>{file}</Text>
+                  </View>
+                  <View className='gp-feed-row__actions'>
+                    <button className='gp-web-action' type='button' aria-label={`复制 ${label} 地址`}
+                      onClick={() => copyTextWithToast(url, `${label} 地址已复制`)}
+                    >
+                      复制地址
+                    </button>
+                    <a className='gp-web-action gp-web-action--quiet' href={url} target='_blank'
+                      rel='noopener noreferrer' aria-label={`打开 ${label}`}
+                    >
+                      打开 ↗
+                    </a>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : <View className='gp-push-card'>
           <View className='gp-push-card__header'>
             <View className='gp-push-card__title-col'>
               <Text className='gp-push-card__kicker'>每日 08:30 晨报订阅</Text>
@@ -216,7 +233,7 @@ export default function MinePage() {
               </Text>
             </View>
           </View>
-        </View>
+        </View>}
 
         {/* Bookmarks Section */}
         <View className='gp-bm-section'>
@@ -229,16 +246,18 @@ export default function MinePage() {
             </View>
 
             {bookmarks.length > 0 && (
-              <View
+              <Button
                 className='gp-bm-section__export'
                 hoverClass='gp-bm-section__export--active'
-                role='button'
                 onClick={handleCopyAllBookmarks}
               >
                 <Text>批量复制链接</Text>
-              </View>
+              </Button>
             )}
           </View>
+          {isWeb && (
+            <Text className='gp-bm-section__storage'>收藏保存在当前浏览器，清除站点数据会移除收藏。</Text>
+          )}
 
           {loading ? (
             <SkeletonCard count={2} />
@@ -274,71 +293,39 @@ export default function MinePage() {
           )}
         </View>
 
-        {/* Web-only RSS Syndication Card */}
-        {isH5Env() && (
-          <View className='gp-rss-card'>
-            <View className='gp-rss-card__head'>
-              <Text className='gp-rss-card__kicker'>OPEN WEB & SYNDICATION</Text>
-              <Text className='gp-rss-card__title'>RSS / JSON Feed 订阅</Text>
-            </View>
-            <Text className='gp-rss-card__desc'>
-              支持 Folo、Feedly、Inoreader、Readwise Reader 等任意阅读器订阅每日 GitHub 精选与 AI 中文速览。
-            </Text>
-            <View className='gp-rss-card__actions'>
-              <View
-                className='gp-rss-btn gp-rss-btn--primary'
-                hoverClass='gp-rss-btn--active'
-                role='button'
-                onClick={() => handleCopyFeedUrl('rss.xml')}
-              >
-                <Text>复制 RSS 地址 (rss.xml)</Text>
-              </View>
-              <View
-                className='gp-rss-btn'
-                hoverClass='gp-rss-btn--active'
-                role='button'
-                onClick={() => handleCopyFeedUrl('feed.json')}
-              >
-                <Text>复制 JSON Feed</Text>
-              </View>
-            </View>
-          </View>
-        )}
-
         {/* Compliance & About Card */}
         <View className='gp-compliance-card'>
           <Text className='gp-compliance-card__title'>数据来源与合规说明</Text>
           <View className='gp-compliance-card__list'>
             <Text className='gp-compliance-card__item'>
-              • 每日 07:30 采集开源仓库公开元数据并由 AI 辅助生成中文技术速览，内容仅供参考，原项目归原作者及对应开源协议所有。
-            </Text>
-            <Text className='gp-compliance-card__item'>
-              • 内置多重内容安全过滤与微信安全检测机制，自动拦截不适宜公开发布的仓库内容。
-            </Text>
-            <Text className='gp-compliance-card__item'>
-              • 遵循微信小程序外链规范，小程序内不直接内嵌第三方网页，支持一键复制仓库链接到浏览器访问。
+              每日汇集 GitHub Trending 中的公开项目。中文速览由 AI 辅助生成或自动整理，项目详情和许可条款以源仓库为准。
             </Text>
           </View>
 
           <View className='gp-compliance-card__footer'>
-            <View
+            <Button
               className='gp-compliance-btn'
-              role='button'
+              aria-expanded={showPrivacy}
               onClick={() => setShowPrivacy((v) => !v)}
             >
-              <Text>{showPrivacy ? '收起隐私保护指引' : '隐私保护指引'}</Text>
-            </View>
-
-            <Button
-              className='gp-feedback-btn'
-              openType='feedback'
-              onClick={handleH5Feedback}
-            >
-              意见反馈
+              <Text>{showPrivacy ? '收起隐私说明' : '隐私说明'}</Text>
             </Button>
+
+            {isWeb ? (
+              <a className='gp-web-action gp-web-action--quiet' href={PROJECT_ISSUES_URL}
+                target='_blank' rel='noopener noreferrer'
+              >
+                GitHub 意见反馈 ↗
+              </a>
+            ) : <Button className='gp-feedback-btn' openType='feedback'>意见反馈</Button>}
           </View>
 
-          {showPrivacy && (
+          {showPrivacy && (isWeb ? (
+            <View className='gp-privacy-panel'>
+              <Text className='gp-privacy-panel__text'>网页版无需登录。收藏保存在当前浏览器的站点存储中，换用浏览器或设备时需要重新收藏。</Text>
+              <Text className='gp-privacy-panel__text'>点击复制时，网页将所选链接写入剪贴板。打开仓库和提交反馈将前往 GitHub。</Text>
+            </View>
+          ) : (
             <View className='gp-privacy-panel'>
               <Text className='gp-privacy-panel__text'>
                 1. 账号识别：仅在云开发环境下使用微信云原生 OPENID 关联你的收藏夹与推送预约额度，不收集手机号、头像或位置信息。
@@ -350,7 +337,7 @@ export default function MinePage() {
                 3. 订阅消息：仅在你主动点击预约按钮并授权后发送对应次数的每日精选提醒，可随时停止续订。
               </Text>
             </View>
-          )}
+          ))}
         </View>
       </View>
     </View>

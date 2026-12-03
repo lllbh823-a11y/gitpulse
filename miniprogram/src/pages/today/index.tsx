@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text, View } from '@tarojs/components';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, ScrollView, Text, View } from '@tarojs/components';
 import Taro, {
   useDidShow,
   usePullDownRefresh,
@@ -7,12 +7,15 @@ import Taro, {
   useShareAppMessage,
 } from '@tarojs/taro';
 import NavBar from '@/components/NavBar';
+import WeappPaused from '@/components/WeappPaused';
 import RepoCard from '@/components/RepoCard';
 import SkeletonCard from '@/components/SkeletonCard';
 import StateView from '@/components/StateView';
 import {
   fetchDailyIssue,
   getRuntimeMode,
+  getSnapshotIssueStars,
+  isWeappServicePaused,
   requestDailyPushReservation,
   toggleBookmark,
 } from '@/services/api';
@@ -24,10 +27,16 @@ import {
   type RepoItem,
   type TrendingPeriod,
 } from '@/types/gitpulse';
-import { formatDateChinese, formatDateShort, getCategoryLabel } from '@/utils/format';
+import { formatDateChinese, formatDateShort, getCategoryLabel, isH5Env } from '@/utils/format';
+import { getFeedUrl } from '@/utils/webLinks';
 import './index.scss';
 
 export default function TodayPage() {
+  return isWeappServicePaused() ? <WeappPaused /> : <TodayContent />;
+}
+
+function TodayContent() {
+  const isWeb = isH5Env();
   const router = useRouter();
   const initialDate = router.params?.date || '';
 
@@ -50,11 +59,13 @@ export default function TodayPage() {
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [subscribing, setSubscribing] = useState<boolean>(false);
   const [showPreviewNotice, setShowPreviewNotice] = useState<boolean>(
-    getRuntimeMode() === 'snapshot',
+    !isWeb && getRuntimeMode() === 'snapshot',
   );
+  const latestRequest = useRef(0);
 
   const loadIssue = useCallback(
     async (opts?: { silent?: boolean }) => {
+      const request = ++latestRequest.current;
       if (!opts?.silent) {
         setLoading(true);
       }
@@ -65,19 +76,17 @@ export default function TodayPage() {
           period,
           category,
         });
+        if (request !== latestRequest.current) return;
         setIssue(res.issue);
         setRepos(res.repos);
         setAvailableDates(res.availableDates);
-        if (!selectedDate && res.issue?.date) {
-          setSelectedDate(res.issue.date);
-        }
         setBookmarkedSet(new Set(res.bookmarkedIds));
-        setSubscription(res.subscription);
+        if (res.subscription) setSubscription(res.subscription);
       } catch (err) {
         const message = err instanceof Error ? err.message : '加载热榜失败，请稍后重试';
-        setErrorMsg(message);
+        if (request === latestRequest.current) setErrorMsg(message);
       } finally {
-        setLoading(false);
+        if (request === latestRequest.current) setLoading(false);
         try {
           Promise.resolve(Taro.stopPullDownRefresh()).catch(() => {});
         } catch {
@@ -116,24 +125,20 @@ export default function TodayPage() {
   };
 
   const handleToggleBookmark = async (repo: RepoItem) => {
-    const prevSaved = bookmarkedSet.has(repo._id);
-    const optimistic = new Set(bookmarkedSet);
-    if (prevSaved) {
-      optimistic.delete(repo._id);
-    } else {
-      optimistic.add(repo._id);
-    }
-    setBookmarkedSet(optimistic);
-
     try {
       const result = await toggleBookmark(repo._id);
+      setBookmarkedSet((prev) => {
+        const next = new Set(prev);
+        if (result.bookmarked) next.add(repo._id);
+        else next.delete(repo._id);
+        return next;
+      });
       Taro.showToast({
         title: result.bookmarked ? '已加入收藏夹' : '已取消收藏',
         icon: 'none',
         duration: 1400,
       });
     } catch {
-      setBookmarkedSet(bookmarkedSet);
       Taro.showToast({
         title: '操作失败，请重试',
         icon: 'none',
@@ -204,25 +209,25 @@ export default function TodayPage() {
             <View className='gp-digest-hero__date-col'>
               <Text className='gp-digest-hero__kicker'>开源每日脉搏</Text>
               <Text className='gp-digest-hero__date'>
-                {issue ? formatDateChinese(issue.date) : '每日 07:30 更新'}
+                {issue ? formatDateChinese(issue.date) : '每日更新'}
               </Text>
             </View>
 
-            <View className='gp-period-switch' role='tablist' aria-label='榜单周期切换'>
-              <View
+            <View className='gp-period-switch' role='group' aria-label='榜单周期切换'>
+              <Button
                 className={`gp-period-switch__item ${period === 'daily' ? 'gp-period-switch__item--active' : ''}`}
-                role='tab'
+                aria-pressed={period === 'daily'}
                 onClick={() => setPeriod('daily')}
               >
                 <Text>日榜</Text>
-              </View>
-              <View
+              </Button>
+              <Button
                 className={`gp-period-switch__item ${period === 'weekly' ? 'gp-period-switch__item--active' : ''}`}
-                role='tab'
+                aria-pressed={period === 'weekly'}
                 onClick={() => setPeriod('weekly')}
               >
                 <Text>周榜</Text>
-              </View>
+              </Button>
             </View>
           </View>
 
@@ -235,35 +240,42 @@ export default function TodayPage() {
             >
               <View className='gp-date-strip__inner'>
                 {availableDates.map((d, idx) => {
-                  const active = (selectedDate || availableDates[0]) === d;
+                  const active = (issue?.date ?? availableDates[0]) === d;
                   return (
-                    <View
+                    <Button
                       key={d}
                       className={`gp-date-chip gp-tabular ${active ? 'gp-date-chip--active' : ''}`}
-                      role='button'
+                      aria-pressed={active}
                       onClick={() => setSelectedDate(d)}
                     >
                       <Text>{idx === 0 ? `最新 · ${formatDateShort(d)}` : formatDateShort(d)}</Text>
-                    </View>
+                    </Button>
                   );
                 })}
               </View>
             </ScrollView>
           )}
 
-          <View className='gp-digest-hero__brief'>
+          {issue && <View className='gp-digest-hero__brief'>
             <View className='gp-digest-hero__brief-head'>
-              <Text className='gp-digest-hero__brief-label'>今日风向</Text>
+              <Text className='gp-digest-hero__brief-label'>本期风向</Text>
               <View className='gp-digest-hero__ai-pill'>
                 <Text>AI 辅助生成</Text>
               </View>
             </View>
             <Text className='gp-digest-hero__summary'>
-              {issue?.summary || '正在为你整理 GitHub 今日最值得关注的开源突破与 AI 中文速览…'}
+              {issue.summary}
             </Text>
-          </View>
+          </View>}
 
-          <View className='gp-subscribe-strip'>
+          {isWeb ? (
+            <View className='gp-web-edition'>
+              <Text>{issue && issue.date === availableDates[0] ? '最新一期' : 'GitHub 开源热榜'} · 每日更新</Text>
+              <a className='gp-web-action' href={getFeedUrl('rss.xml')} target='_blank' rel='noopener noreferrer'>
+                RSS 订阅 ↗
+              </a>
+            </View>
+          ) : <View className='gp-subscribe-strip'>
             <View className='gp-subscribe-strip__info'>
               <View className='gp-subscribe-strip__status'>
                 <View
@@ -295,7 +307,7 @@ export default function TodayPage() {
                 {subscription.remainingCount > 0 ? '+1 续订' : '预约推送'}
               </Text>
             </View>
-          </View>
+          </View>}
         </View>
 
         {/* Horizontal Category Chips */}
@@ -309,14 +321,14 @@ export default function TodayPage() {
             {CATEGORIES.map((item) => {
               const active = category === item.id;
               return (
-                <View
+                <Button
                   key={item.id}
                   className={`gp-cat-chip ${active ? 'gp-cat-chip--active' : ''}`}
-                  role='button'
+                  aria-pressed={active}
                   onClick={() => setCategory(item.id)}
                 >
                   <Text>{item.label}</Text>
-                </View>
+                </Button>
               );
             })}
           </View>
@@ -348,14 +360,12 @@ export default function TodayPage() {
         ) : repos.length === 0 ? (
           <StateView
             variant='empty'
-            title='该赛道本期暂无上榜项目'
-            description='可以切换回「全部」赛道，或切到周榜 / 往期看看其他开源突破。'
-            actionText={category !== 'all' ? '查看全部领域' : '刷新榜单'}
+            title={issue ? '本期暂无该分类的项目' : '暂无该榜单的期刊'}
+            description={issue ? '试试查看全部分类，或切换到其他日期。' : '试试切换日榜或周榜。'}
+            actionText={category !== 'all' ? '查看全部分类' : undefined}
             onAction={() => {
               if (category !== 'all') {
                 setCategory('all');
-              } else {
-                loadIssue();
               }
             }}
           />
@@ -366,6 +376,7 @@ export default function TodayPage() {
                 key={repo._id}
                 repo={repo}
                 rank={index + 1}
+                issueStars={isWeb && issue ? getSnapshotIssueStars(issue, repo) : undefined}
                 periodLabel={period === 'daily' ? '今日' : '本周'}
                 bookmarked={bookmarkedSet.has(repo._id)}
                 onSelect={handleOpenDetail}

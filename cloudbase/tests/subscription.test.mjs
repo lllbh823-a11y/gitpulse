@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
+process.env.WEAPP_SERVICE_ENABLED = 'true';
+
 const require = createRequire(import.meta.url);
 const { createMockWxSdk, loadCloudFunction } = require('./helpers/mockWxSdk');
 

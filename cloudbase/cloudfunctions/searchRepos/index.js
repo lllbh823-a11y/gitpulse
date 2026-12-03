@@ -2,10 +2,6 @@
 
 const cloud = require('wx-server-sdk');
 
-cloud.init({
-  env: cloud.DYNAMIC_CURRENT_ENV,
-});
-
 const VALID_CATEGORIES = new Set([
   'all',
   'ai-agent',
@@ -80,6 +76,11 @@ function buildWhereClause(db, _, { keyword, category, language }) {
 }
 
 exports.main = async (event = {}) => {
+  if (process.env.WEAPP_SERVICE_ENABLED !== 'true') {
+    return { code: 503, message: '微信小程序端服务暂未开放' };
+  }
+  cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+
   const category = event.category === undefined || event.category === '' ? 'all' : event.category;
   if (!VALID_CATEGORIES.has(category)) {
     return {

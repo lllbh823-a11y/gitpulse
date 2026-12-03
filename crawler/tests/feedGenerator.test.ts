@@ -138,4 +138,15 @@ describe('feedGenerator', () => {
     expect(feed.items[0]?.external_url).toBe('https://github.com/acme/alpha-agent');
     expect(feed.items[0]?.title).toContain('[第42期 · +1.5k★]');
   });
+
+  it('uses the issue-specific growth and omits legacy growth for repositories updated later', () => {
+    const snapshot = structuredClone(SAMPLE_SNAPSHOT);
+    snapshot.issues['2026-11-22_daily']!.starsByRepo = { 'acme__alpha-agent': 840 };
+    snapshot.repos['acme__gamma-cli']!.latestDate = '2026-11-22';
+    const feed = generateJsonFeed(snapshot, { siteUrl: 'https://demo.github.io/gitpulse/' });
+    expect(feed.items[0]?.title).toContain('+840★');
+    expect(feed.items[2]?.title).toContain('[第41期]');
+    expect(feed.items[2]?.content_html).not.toContain('本期 +');
+    expect(generateRssXml(snapshot, { siteUrl: 'https://demo.github.io/gitpulse/' })).toContain('+840★');
+  });
 });

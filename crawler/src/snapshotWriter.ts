@@ -7,6 +7,7 @@ import {
   type SnapshotPayload,
   type TrendingPeriod,
 } from './types.js';
+import { isIssueDate } from './utils.js';
 
 export interface IncomingIssueBundle {
   issue: Omit<DailyIssue, 'issueNo'> & { issueNo?: number };
@@ -85,12 +86,18 @@ export function mergeSnapshot(
 
     mergedIssues[issueKey] = {
       ...bundle.issue,
+      starsByRepo: Object.fromEntries(bundle.repos.map((repo) => [repo._id, repo.starsToday])),
       _id: issueKey,
       issueNo,
     };
 
     for (const repo of bundle.repos) {
-      mergedRepos[repo._id] = repo;
+      const current = mergedRepos[repo._id];
+      if (!current || repo.latestDate > current.latestDate ||
+          (repo.latestDate === current.latestDate && (bundle.issue.period === 'daily' ||
+            !mergedIssues[`${repo.latestDate}_daily`]?.repoIds.includes(repo._id)))) {
+        mergedRepos[repo._id] = repo;
+      }
     }
   }
 
@@ -141,7 +148,7 @@ export function validateSnapshotPayload(payload: unknown): SnapshotPayload {
   if (typeof obj.generatedAt !== 'string' || Number.isNaN(Date.parse(obj.generatedAt))) {
     throw new Error('SnapshotPayload.generatedAt must be a valid ISO 8601 string');
   }
-  if (!Array.isArray(obj.availableDates) || !obj.availableDates.every((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))) {
+  if (!Array.isArray(obj.availableDates) || !obj.availableDates.every((d) => typeof d === 'string' && isIssueDate(d))) {
     throw new Error('SnapshotPayload.availableDates must be an array of YYYY-MM-DD strings');
   }
   if (!obj.issues || typeof obj.issues !== 'object' || Array.isArray(obj.issues)) {
@@ -155,29 +162,49 @@ export function validateSnapshotPayload(payload: unknown): SnapshotPayload {
   const repos = obj.repos as Record<string, RepoItem>;
 
   for (const [key, issue] of Object.entries(issues)) {
-    if (key !== `${issue.date}_${issue.period}` || issue._id !== key) {
-      throw new Error(`DailyIssue key mismatch: key=${key}, _id=${issue._id}`);
+    if (!issue || !isIssueDate(issue.date) || key !== `${issue.date}_${issue.period}` || issue._id !== key) {
+      throw new Error(`Invalid DailyIssue key or date: ${key}`);
     }
     if (!VALID_PERIODS.has(issue.period)) {
       throw new Error(`Invalid DailyIssue.period: ${issue.period}`);
     }
-    if (typeof issue.issueNo !== 'number' || issue.issueNo < 1) {
+    if (!Number.isInteger(issue.issueNo) || issue.issueNo < 1) {
       throw new Error(`Invalid DailyIssue.issueNo for ${key}: ${issue.issueNo}`);
     }
     if (!VALID_CATEGORIES.has(issue.topCategory)) {
       throw new Error(`Invalid DailyIssue.topCategory for ${key}: ${issue.topCategory}`);
     }
-    if (!Array.isArray(issue.repoIds)) {
+    if (!Array.isArray(issue.repoIds) || !issue.repoIds.every((id) => typeof id === 'string')) {
       throw new Error(`DailyIssue.repoIds must be an array for ${key}`);
     }
     for (const repoId of issue.repoIds) {
-      if (!repos[repoId]) {
+      if (!Object.hasOwn(repos, repoId)) {
         throw new Error(`DailyIssue ${key} references missing repoId: ${repoId}`);
       }
+    }
+    if (issue.starsByRepo !== undefined && (
+      !issue.starsByRepo || typeof issue.starsByRepo !== 'object' ||
+      Array.isArray(issue.starsByRepo) ||
+      Object.entries(issue.starsByRepo).some(([id, stars]) =>
+        !issue.repoIds.includes(id) || !Number.isSafeInteger(stars) || stars < 0)
+    )) {
+      throw new Error(`Invalid DailyIssue.starsByRepo for ${key}`);
+    }
+    if (typeof issue.summary !== 'string' || !Number.isFinite(Date.parse(issue.publishedAt))) {
+      throw new Error(`Invalid DailyIssue summary or publication timestamp for ${key}`);
     }
   }
 
   for (const [key, repo] of Object.entries(repos)) {
+    if (!repo || ![repo.owner, repo.name, repo.fullName, repo.url, repo.description, repo.language,
+      repo.languageColor, repo.license].every((value) => typeof value === 'string') ||
+      ![repo.stars, repo.starsToday, repo.forks].every((value) => Number.isSafeInteger(value) && value >= 0) ||
+      !isIssueDate(repo.latestDate) || !Number.isFinite(Date.parse(repo.updatedAt))) {
+      throw new Error(`Invalid RepoItem fields for ${key}`);
+    }
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/i.test(repo.url)) {
+      throw new Error(`RepoItem.url must be a GitHub repository URL for ${key}`);
+    }
     const expectedId = `${repo.owner}__${repo.name}`.toLowerCase();
     if (key !== expectedId || repo._id !== expectedId) {
       throw new Error(`RepoItem._id mismatch: key=${key}, _id=${repo._id}, expected=${expectedId}`);
@@ -185,13 +212,16 @@ export function validateSnapshotPayload(payload: unknown): SnapshotPayload {
     if (!VALID_CATEGORIES.has(repo.category)) {
       throw new Error(`Invalid RepoItem.category for ${key}: ${repo.category}`);
     }
-    if (!Array.isArray(repo.tags) || repo.tags.length < 2 || repo.tags.length > 3) {
+    if (!Array.isArray(repo.tags) || repo.tags.length < 2 || repo.tags.length > 3 ||
+      !repo.tags.every((tag) => typeof tag === 'string')) {
       throw new Error(`RepoItem.tags must have 2~3 items for ${key}`);
     }
     if (
       !repo.ai ||
+      ![repo.ai.tagline, repo.ai.whyHot, repo.ai.targetAudience].every((value) => typeof value === 'string') ||
       !Array.isArray(repo.ai.highlights) ||
       repo.ai.highlights.length !== 3 ||
+      !repo.ai.highlights.every((highlight) => typeof highlight === 'string') ||
       (repo.ai.aiStatus !== 'ok' && repo.ai.aiStatus !== 'fallback')
     ) {
       throw new Error(`Invalid RepoItem.ai structure for ${key}`);
@@ -206,8 +236,9 @@ export async function readExistingSnapshot(filePath: string): Promise<SnapshotPa
     const content = await readFile(filePath, 'utf8');
     const parsed = JSON.parse(content) as unknown;
     return validateSnapshotPayload(parsed);
-  } catch {
-    return null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
   }
 }
 

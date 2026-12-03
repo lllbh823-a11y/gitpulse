@@ -4,10 +4,6 @@ const crypto = require('crypto');
 const https = require('https');
 const cloud = require('wx-server-sdk');
 
-cloud.init({
-  env: cloud.DYNAMIC_CURRENT_ENV,
-});
-
 const VALID_PERIODS = new Set(['daily', 'weekly']);
 const VALID_REPO_CATEGORIES = new Set([
   'ai-agent',
@@ -622,7 +618,12 @@ async function runInBatches(items, batchSize, worker) {
 }
 
 exports.main = async (event = {}) => {
-  const isHttpTrigger = typeof event.httpMethod === 'string';
+  const isHttpTrigger = typeof event?.httpMethod === 'string';
+  if (process.env.WEAPP_SERVICE_ENABLED !== 'true') {
+    return formatResponse(isHttpTrigger, { code: 503, message: '微信小程序端服务暂未开放' }, 503);
+  }
+  cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+
 
   if (isHttpTrigger && event.httpMethod.toUpperCase() !== 'POST') {
     return formatResponse(

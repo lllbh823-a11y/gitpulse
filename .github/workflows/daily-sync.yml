@@ -2,12 +2,12 @@ name: GitPulse Daily Sync & Web Publish
 
 on:
   schedule:
-    # 每天北京时间 08:23（UTC 00:23，避开整点/半点队列高峰）自动执行抓取、AI 加工、云开发入库并发布公开网页版 + RSS
+    # 每天北京时间 08:23 开始抓取、生成中文摘要并发布公开网页和订阅源
     - cron: '23 0 * * *'
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: '仅导出 snapshot.json 并发布网页/RSS，不推送微信云开发'
+      enable_cloudbase:
+        description: '额外推送微信云开发（仅在恢复小程序服务时开启）'
         required: false
         type: boolean
         default: false
@@ -33,12 +33,12 @@ permissions:
   id-token: write
 
 concurrency:
-  group: gitpulse-daily-sync
+  group: pages
   cancel-in-progress: false
 
 jobs:
   sync:
-    name: Scrape, Summarize & Ingest
+    name: Scrape, Summarize & Generate Snapshot
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -67,26 +67,37 @@ jobs:
       - name: TypeScript typecheck
         run: pnpm typecheck
 
+      - name: Restore recent published issues
+        uses: actions/cache/restore@v4
+        with:
+          path: miniprogram/src/data/snapshot.json
+          key: gitpulse-snapshot-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gitpulse-snapshot-v1-
+
       - name: Run GitPulse crawler pipeline
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || github.token }}
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
-          CLOUDBASE_INGEST_URL: ${{ secrets.CLOUDBASE_INGEST_URL }}
-          CLOUDBASE_API_KEY: ${{ secrets.CLOUDBASE_API_KEY }}
-          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+          CLOUDBASE_INGEST_URL: ${{ inputs.enable_cloudbase && secrets.CLOUDBASE_INGEST_URL || '' }}
+          CLOUDBASE_API_KEY: ${{ inputs.enable_cloudbase && secrets.CLOUDBASE_API_KEY || '' }}
+          INGEST_SECRET: ${{ inputs.enable_cloudbase && secrets.INGEST_SECRET || '' }}
           COMPLIANCE_EXTRA_BLOCKLIST: ${{ secrets.COMPLIANCE_EXTRA_BLOCKLIST }}
           COMPLIANCE_ALLOWLIST: ${{ secrets.COMPLIANCE_ALLOWLIST }}
-          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          ENABLE_CLOUDBASE: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_cloudbase == true }}
           INPUT_PERIODS: ${{ inputs.periods }}
           INPUT_DATE: ${{ inputs.date }}
         run: |
           ARGS=(--out ../miniprogram/src/data/snapshot.json)
-          # 若手动选择 dry_run 或尚未配置云开发密钥，自动以 dry-run 模式仅生成网页与 RSS 数据
-          if [ "${INPUT_DRY_RUN}" = "true" ] || [ -z "${CLOUDBASE_INGEST_URL}" ] || [ -z "${INGEST_SECRET}" ]; then
+          if [ "${ENABLE_CLOUDBASE}" != "true" ]; then
             echo "Running in snapshot-only mode (CloudBase push skipped)."
             ARGS+=(--dry-run)
+          elif [ -z "${CLOUDBASE_INGEST_URL}" ] || [ -z "${INGEST_SECRET}" ]; then
+            echo "::error::Explicit CloudBase push requires CLOUDBASE_INGEST_URL and INGEST_SECRET."
+            exit 1
+          else
+            ARGS+=(--enable-cloudbase)
           fi
           if [ -n "${INPUT_PERIODS}" ]; then
             ARGS+=(--periods "${INPUT_PERIODS}")
@@ -95,6 +106,12 @@ jobs:
             ARGS+=(--date "${INPUT_DATE}")
           fi
           pnpm sync "${ARGS[@]}"
+
+      - name: Save recent issues for the next run
+        uses: actions/cache/save@v4
+        with:
+          path: miniprogram/src/data/snapshot.json
+          key: gitpulse-snapshot-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload merged snapshot artifact
         uses: actions/upload-artifact@v4
@@ -163,9 +180,6 @@ jobs:
     needs: build-web
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

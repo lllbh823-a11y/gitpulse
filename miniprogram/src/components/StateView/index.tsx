@@ -1,4 +1,5 @@
-import { View, Text } from '@tarojs/components';
+import { Button, View, Text } from '@tarojs/components';
+import { isH5Env } from '@/utils/format';
 import './index.scss';
 
 interface StateViewProps {
@@ -25,16 +26,19 @@ export default function StateView({
       </View>
       <Text className='gp-state__title'>{title}</Text>
       <Text className='gp-state__desc'>{description}</Text>
-      {actionText && onAction && (
-        <View
+      {actionText && onAction && (isH5Env() ? (
+        <button className='gp-state__btn gp-state__btn-text' type='button' onClick={onAction}>
+          {actionText}
+        </button>
+      ) : (
+        <Button
           className='gp-state__btn'
           hoverClass='gp-state__btn--active'
-          role='button'
           onClick={onAction}
         >
           <Text className='gp-state__btn-text'>{actionText}</Text>
-        </View>
-      )}
+        </Button>
+      ))}
     </View>
   );
 }

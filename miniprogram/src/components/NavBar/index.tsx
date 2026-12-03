@@ -1,4 +1,4 @@
-import { View, Text } from '@tarojs/components';
+import { Button, View, Text } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { getNavMetrics } from '@/utils/navMetrics';
 import './index.scss';
@@ -47,15 +47,14 @@ export default function NavBar({
         >
           <View className='gp-navbar__left'>
             {showBack && (
-              <View
+              <Button
                 className='gp-navbar__back'
                 hoverClass='gp-navbar__back--active'
-                role='button'
                 aria-label='返回上一页'
                 onClick={handleBack}
               >
                 <Text className='gp-navbar__back-arrow'>‹</Text>
-              </View>
+              </Button>
             )}
 
             {brandMode ? (

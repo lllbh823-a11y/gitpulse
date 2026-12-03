@@ -51,11 +51,12 @@ async function main(): Promise<void> {
     options: {
       snapshot: { type: 'string', default: '../miniprogram/src/data/snapshot.json' },
       'out-dir': { type: 'string', default: '../miniprogram/dist/h5' },
-      'site-url': { type: 'string', default: process.env.SITE_URL || 'https://gitpulse.dev' },
+      'site-url': { type: 'string', default: process.env.SITE_URL || 'https://lllbh823-a11y.github.io/gitpulse/' },
       'max-items': { type: 'string', default: '30' },
       'copy-snapshot': { type: 'boolean', default: true },
     },
     strict: true,
+    allowNegative: true,
     allowPositionals: false,
   });
 

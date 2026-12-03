@@ -83,6 +83,7 @@ export interface DailyIssue {
   summary: string; // 当日一句趋势风向总结（20~48字）
   topCategory: RepoCategoryId;
   repoIds: string[]; // 按榜单排名有序排列的 RepoItem._id 数组
+  starsByRepo?: Record<string, number>; // 该日期与周期的新增 Star，兼容旧快照
   publishedAt: string; // ISO 8601 时间戳
 }
 

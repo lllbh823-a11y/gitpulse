@@ -79,6 +79,8 @@ describe('snapshotWriter', () => {
     expect(snap1.issues['2026-11-21_weekly']?.issueNo).toBe(1);
     // Daily starsToday wins for overlapping repo
     expect(snap1.repos['org__shared']?.starsToday).toBe(420);
+    expect(snap1.issues['2026-11-21_daily']?.starsByRepo?.['org__shared']).toBe(420);
+    expect(snap1.issues['2026-11-21_weekly']?.starsByRepo?.['org__shared']).toBe(2800);
 
     // Day 2 merge + re-run day 1 daily (should preserve day 1 issueNo=1 and assign day 2 issueNo=2)
     const day2Repo = makeRepo('org', 'next-gen', 980, '2026-11-22');

@@ -13,17 +13,15 @@
   border-bottom: 1px solid #e8e6df;
 }
 
-/* #ifdef h5 */
-@media (min-width: 431px) {
-  .gp-navbar {
-    max-width: 430px;
+@media (min-width: 760px) {
+  html .gp-navbar {
+    max-width: var(--gp-web-width);
     left: 50%;
     right: auto;
     width: 100%;
     transform: translateX(-50%);
   }
 }
-/* #endif */
 
 .gp-navbar__inner {
   display: flex;
@@ -44,6 +42,11 @@
   height: 88px;
   margin-left: -20px;
   margin-right: 4px;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;

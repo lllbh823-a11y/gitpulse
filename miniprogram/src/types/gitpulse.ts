@@ -60,6 +60,7 @@ export interface DailyIssue {
   summary: string;
   topCategory: Exclude<CategoryId, 'all'>;
   repoIds: string[];
+  starsByRepo?: Record<string, number>;
   publishedAt: string;
 }
 
@@ -88,7 +89,7 @@ export interface DailyIssueResponse {
   repos: RepoItem[];
   availableDates: string[];
   bookmarkedIds: string[];
-  subscription: PushSubscriptionState;
+  subscription?: PushSubscriptionState;
 }
 
 export interface SearchReposParams {

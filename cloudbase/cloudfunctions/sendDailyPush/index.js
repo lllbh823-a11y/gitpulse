@@ -2,10 +2,6 @@
 
 const cloud = require('wx-server-sdk');
 
-cloud.init({
-  env: cloud.DYNAMIC_CURRENT_ENV,
-});
-
 const BATCH_SIZE = 50;
 const SEND_CONCURRENCY = 10;
 const IN_QUERY_BATCH_SIZE = 100;
@@ -146,6 +142,11 @@ async function runWithConcurrency(items, concurrency, worker) {
 }
 
 exports.main = async (event = {}) => {
+  if (process.env.WEAPP_SERVICE_ENABLED !== 'true') {
+    return { code: 0, message: '微信小程序端服务暂未开放', data: { skipped: true } };
+  }
+  cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+
   const today =
     typeof event.date === 'string' && DATE_REGEX.test(event.date)
       ? event.date
